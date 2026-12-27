@@ -2699,7 +2699,7 @@ int core_main(void* ds, int a, int b, uintptr_t c, uintptr_t d)
 #if KSTUFF_KELF_NO_TF
     // mprotect is widened at syscall entry in UELF (no debug-register watchpoint on 14.xx); other hooks still arm #DB and stay off.
     // execve is hooked so the app wire bit is set at syscall entry (no DR aslr_fix trap on 14.xx).
-    static const int syscalls_to_hook_for_ps4[] = { SYS_getppid, SYS_execve, SYS_open, SYS_openat };
+    static const int syscalls_to_hook_for_ps4[] = { SYS_getppid, SYS_execve, SYS_open, SYS_openat, 188, 493 };
     static const int syscalls_to_hook_for_ps5[] = { SYS_getppid, SYS_mprotect, SYS_execve };
 #if KSTUFF_FPKG_P2
     // FPKG nmount arms the SblPfs:sx poison and its exit frame disarms it; ioctl emulates npdrm in UELF.

@@ -255,7 +255,30 @@ int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
     if(com != NPDRM_IOCTL_VERIFY && com != NPDRM_IOCTL_DECRYPT
     && com != NPDRM_IOCTL_DECRYPT16)
     {
-        if(s_npdrm_diag < 32) { s_npdrm_diag++; KLOGK(KLOGK_URGENT, "npdrm skip com=0x%x", (unsigned)com); }
+        if(s_npdrm_diag < 24)
+        {
+            s_npdrm_diag++;
+            struct ioctl_args duap;
+            uint32_t words[13] = {0};
+            char ascii[53];
+            int derr = -1;
+            ascii[0] = '\0';
+            if(!copy_from_kernel(&duap, regs[RSI], sizeof(duap)))
+            {
+                uint32_t sz = (uint32_t)((com >> 16) & 0x1fff);
+                if(sz > sizeof(words)) sz = sizeof(words);
+                derr = sz ? copy_from_user_va(words, (uint64_t)duap.data, sz) : 0;
+                if(!derr)
+                {
+                    const unsigned char* b = (const unsigned char*)words;
+                    for(uint32_t i = 0; i < sz; i++)
+                        ascii[i] = (b[i] >= 0x20 && b[i] <= 0x7e) ? (char)b[i] : '.';
+                    ascii[sz] = '\0';
+                }
+            }
+            KLOGK(KLOGK_URGENT, "npdrm skip com=0x%x err=%d w=%x,%x,%x,%x s=%s",
+                  (unsigned)com, derr, words[0], words[1], words[2], words[3], ascii);
+        }
         return 0;
     }
     const int is_decrypt = (com != NPDRM_IOCTL_VERIFY);
