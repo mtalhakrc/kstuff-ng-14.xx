@@ -31,20 +31,20 @@ static int str_contains(const char* hay, const char* needle)
     return 0;
 }
 
-static void diag_trace_path(const uint64_t* regs, int sysno, int is_at, int is_ps4)
+static void diag_trace_ps4_path(const uint64_t* regs, int sysno, int is_at)
 {
     static uint32_t s_raw_logs;
     static uint32_t s_match_logs;
-    if((!is_ps4 || s_raw_logs >= 12) && s_match_logs >= 48)
+    if(s_raw_logs >= 40 && s_match_logs >= 60)
         return;
     uint64_t uap[2];
     int kerr = copy_from_kernel(uap, regs[RSI], sizeof(uap));
     if(kerr)
     {
-        if(is_ps4 && s_raw_logs < 12)
+        if(s_raw_logs < 40)
         {
             s_raw_logs++;
-            KLOGK(KLOGK_URGENT, "PS4 sys=%d kerr=%d rsi=%lx", sysno, kerr, regs[RSI]);
+            KLOGK(-1, "PS4 sys=%d kerr=%d rsi=%lx", sysno, kerr, regs[RSI]);
         }
         return;
     }
@@ -81,18 +81,18 @@ static void diag_trace_path(const uint64_t* regs, int sysno, int is_at, int is_p
     path[len] = '\0';
     int matched = len && (str_contains(path, "dvdroot") || str_contains(path, "shader")
             || str_contains(path, "fdp") || str_contains(path, "app0")
-            || str_contains(path, "gxgui") || str_contains(path, "Data0")
-            || str_contains(path, "dcx") || str_contains(path, "dce-ft"));
-    if(matched && s_match_logs < 48)
+            || str_contains(path, "gxgui") || str_contains(path, "Data")
+            || str_contains(path, "dcx") || str_contains(path, "bdt")
+            || str_contains(path, "bhd"));
+    if(matched && s_match_logs < 60)
     {
         s_match_logs++;
-        KLOGK(KLOGK_URGENT, "PATH ps4=%d sys=%d p=%s", is_ps4, sysno, path);
+        KLOGK(-1, "PS4 MATCH sys=%d p=%s", sysno, path);
     }
-    else if(is_ps4 && s_raw_logs < 12)
+    else if(s_raw_logs < 40)
     {
         s_raw_logs++;
-        KLOGK(KLOGK_URGENT, "PS4 raw sys=%d uerr=%d uva=%lx cr3=%lx p=%s",
-              sysno, uerr, is_at ? uap[1] : uap[0], cr3_phys, path);
+        KLOGK(-1, "PS4 RAW sys=%d uerr=%d p=%s", sysno, uerr, path);
     }
 }
 #endif
@@ -143,19 +143,18 @@ void handle_syscall(uint64_t* regs, int allow_kekcall)
     }
 #if KSTUFF_KELF_NO_TF
     if(IS_PS4(open) || IS_PS4(openat)
+    || sysent == (uint64_t)&sysents_ps4[33]
     || sysent == (uint64_t)&sysents_ps4[188]
+    || sysent == (uint64_t)&sysents_ps4[190]
     || sysent == (uint64_t)&sysents_ps4[493])
     {
         int sysno = IS_PS4(open) ? SYS_open :
                     IS_PS4(openat) ? SYS_openat :
-                    (sysent == (uint64_t)&sysents_ps4[188]) ? 188 : 493;
+                    (sysent == (uint64_t)&sysents_ps4[33]) ? 33 :
+                    (sysent == (uint64_t)&sysents_ps4[188]) ? 188 :
+                    (sysent == (uint64_t)&sysents_ps4[190]) ? 190 : 493;
         int is_at = (sysno == SYS_openat || sysno == 493);
-        diag_trace_path(regs, sysno, is_at, 1);
-        RETURN_HANDLE_SYSCALL();
-    }
-    if(IS_FPKG(open) || sysent == (uint64_t)&sysents[188])
-    {
-        diag_trace_path(regs, IS_FPKG(open) ? SYS_open : 188, 0, 0);
+        diag_trace_ps4_path(regs, sysno, is_at);
         RETURN_HANDLE_SYSCALL();
     }
 #endif

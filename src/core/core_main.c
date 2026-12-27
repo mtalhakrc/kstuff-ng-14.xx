@@ -2699,8 +2699,8 @@ int core_main(void* ds, int a, int b, uintptr_t c, uintptr_t d)
 #if KSTUFF_KELF_NO_TF
     // mprotect is widened at syscall entry in UELF (no debug-register watchpoint on 14.xx); other hooks still arm #DB and stay off.
     // execve is hooked so the app wire bit is set at syscall entry (no DR aslr_fix trap on 14.xx).
-    static const int syscalls_to_hook_for_ps4[] = { SYS_getppid, SYS_execve, SYS_open, SYS_openat, 188, 493 };
-    static const int syscalls_to_hook_for_ps5[] = { SYS_getppid, SYS_mprotect, SYS_execve, SYS_open, 188 };
+    static const int syscalls_to_hook_for_ps4[] = { SYS_getppid, SYS_execve, SYS_open, SYS_openat, 33, 188, 190, 493 };
+    static const int syscalls_to_hook_for_ps5[] = { SYS_getppid, SYS_mprotect, SYS_execve };
 #if KSTUFF_FPKG_P2
     // FPKG nmount arms the SblPfs:sx poison and its exit frame disarms it; ioctl emulates npdrm in UELF.
     static const int extra_syscalls_to_hook_for_shellcore[] = { SYS_getppid, SYS_nmount, SYS_unmount, SYS_ioctl };
@@ -2781,21 +2781,6 @@ int core_main(void* ds, int a, int b, uintptr_t c, uintptr_t d)
 
     klog_printf("kstuff-ng: DIAG H10 sysent tables copied+patched (ps4=%d ps5=%d bytes, jmp_int3=0x%lx)\n",
         ps4_sv_table_size, ps5_sv_table_size, (unsigned long)offsets.syscall_cfi_table_jmp_int3); usleep(120000);
-    for(int64_t off = -0x400; off <= 0x800; off += 8)
-    {
-        uint64_t cand = offsets.sysentvec + off;
-        uint32_t c_sz = (uint32_t)kread8(cand);
-        uint64_t c_tbl = kread8(cand + sv_table);
-        if(c_sz >= 500 && c_sz <= 1000 && c_tbl >= kdata_base && c_tbl < kdata_base + 0x4000000)
-        {
-            uint64_t name_ptr = kread8(cand + __builtin_offsetof(struct sysentvec, sv_name));
-            char nbuf[32] = {0};
-            if(name_ptr >= 0xffffffff80000000ull)
-                copyout(nbuf, name_ptr, sizeof(nbuf) - 1);
-            klog_printf("kstuff-ng: DIAG SYSVEC off=0x%lx sz=%u tbl_off=0x%lx name=%.31s\n",
-                (unsigned long)(cand - kdata_base), c_sz, (unsigned long)(c_tbl - kdata_base), nbuf);
-        }
-    }
 
     uint64_t fake_ps4_sv_table = (uint64_t)kmalloc(ps4_sv_table_size);
     uint64_t fake_ps5_sv_table = (uint64_t)kmalloc(ps5_sv_table_size);

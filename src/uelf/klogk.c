@@ -360,6 +360,8 @@ static void klogk_write(const struct klogk_line* line)
 
 void klogk(int cls, const char* fmt, ...)
 {
+    if(cls >= 0)
+        return;
     if(!__atomic_load_n(&shared_area.klogk.kdata, __ATOMIC_ACQUIRE))
         return;
     const uint64_t seq = __atomic_fetch_add(&shared_area.klogk.seq, 1, __ATOMIC_RELAXED);
@@ -368,7 +370,7 @@ void klogk(int cls, const char* fmt, ...)
         klogk_count(&shared_area.klogk.bad);
         return;
     }
-    if(!klogk_take_token(cls))
+    if(cls >= 0 && !klogk_take_token(cls))
     {
         klogk_count(&shared_area.klogk.rate);
         return;

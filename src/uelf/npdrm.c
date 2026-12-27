@@ -410,7 +410,7 @@ int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
 
     METRIC_INC(npdrm_ioctl_emulated);
     observe_current_syscall_emulated();
-    KLOGK(KLOGK_URGENT, "npdrm ioctl emu com=0x%x dec=%d sku=%u", (unsigned)com, is_decrypt, (unsigned)output.skuFlag);
+    KLOGK(-1, "npdrm ioctl emu com=0x%x dec=%d sku=%u", (unsigned)com, is_decrypt, (unsigned)output.skuFlag);
     return 1;
 }
 #else
