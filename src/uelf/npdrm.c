@@ -255,7 +255,7 @@ int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
     if(com != NPDRM_IOCTL_VERIFY && com != NPDRM_IOCTL_DECRYPT
     && com != NPDRM_IOCTL_DECRYPT16)
     {
-        if(s_npdrm_diag < 24)
+        if(com != 0xc0344e18 && com != 0xc0144e19 && s_npdrm_diag < 16)
         {
             s_npdrm_diag++;
             struct ioctl_args duap;
