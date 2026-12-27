@@ -250,10 +250,14 @@ enum {
 /* Emulate debug-RIF npdrm ioctls at syscall entry without DR breakpoints; non-debug RIFs fall through. */
 int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
 {
+    static uint32_t s_npdrm_diag;
     com = (uint32_t)com;
     if(com != NPDRM_IOCTL_VERIFY && com != NPDRM_IOCTL_DECRYPT
     && com != NPDRM_IOCTL_DECRYPT16)
+    {
+        if(s_npdrm_diag < 32) { s_npdrm_diag++; KLOGK(KLOGK_URGENT, "npdrm skip com=0x%x", (unsigned)com); }
         return 0;
+    }
     const int is_decrypt = (com != NPDRM_IOCTL_VERIFY);
     METRIC_INC(npdrm_ioctl_dispatched);
 
@@ -266,6 +270,7 @@ int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
     if(copy_from_user_va(arg, arg_uva, sizeof(arg)))
     {
         METRIC_INC(npdrm_ioctl_user_fault);
+        if(s_npdrm_diag < 32) { s_npdrm_diag++; KLOGK(KLOGK_URGENT, "npdrm fail=arg com=0x%x uva=%lx", (unsigned)com, arg_uva); }
         return 0;
     }
 
@@ -291,12 +296,14 @@ int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
     if(copy_from_user_va(&rif, in_uva, sizeof(rif)))
     {
         METRIC_INC(npdrm_ioctl_user_fault);
+        if(s_npdrm_diag < 32) { s_npdrm_diag++; KLOGK(KLOGK_URGENT, "npdrm fail=rif com=0x%x uva=%lx", (unsigned)com, in_uva); }
         return 0;
     }
 
     if(rif.type != 0x2)
     {
         METRIC_INC(npdrm_ioctl_not_debug);
+        if(s_npdrm_diag < 32) { s_npdrm_diag++; KLOGK(KLOGK_URGENT, "npdrm fail=type com=0x%x type=0x%x sku=0x%x", (unsigned)com, (unsigned)rif.type, (unsigned)rif.skuFlag); }
         return 0;
     }
 
@@ -315,6 +322,7 @@ int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
     {
         uelf_fpu_exit();
         METRIC_INC(npdrm_ioctl_not_debug);
+        if(s_npdrm_diag < 32) { s_npdrm_diag++; KLOGK(KLOGK_URGENT, "npdrm fail=iv com=0x%x", (unsigned)com); }
         return 0;
     }
 
@@ -349,6 +357,7 @@ int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
     || user_va_writable(status_uva, sizeof(uint32_t)))
     {
         METRIC_INC(npdrm_ioctl_user_fault);
+        if(s_npdrm_diag < 32) { s_npdrm_diag++; KLOGK(KLOGK_URGENT, "npdrm fail=wr com=0x%x", (unsigned)com); }
         return 0;
     }
 
@@ -378,7 +387,7 @@ int try_emulate_npdrm_ioctl(uint64_t* regs, uint64_t com)
 
     METRIC_INC(npdrm_ioctl_emulated);
     observe_current_syscall_emulated();
-    KLOGK(KLOGK_ROUTINE, "npdrm ioctl emu com=0x%x dec=%d", (unsigned)com, is_decrypt);
+    KLOGK(KLOGK_URGENT, "npdrm ioctl emu com=0x%x dec=%d sku=%u", (unsigned)com, is_decrypt, (unsigned)output.skuFlag);
     return 1;
 }
 #else

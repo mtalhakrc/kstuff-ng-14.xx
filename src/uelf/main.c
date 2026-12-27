@@ -18,6 +18,65 @@
 #include "fpkg_resume_worker.h"
 #include "klogk.h"
 
+#if KSTUFF_KELF_NO_TF
+static int str_contains(const char* hay, const char* needle)
+{
+    for(const char* h = hay; *h; h++)
+    {
+        const char* a = h;
+        const char* b = needle;
+        while(*a && *b && *a == *b) { a++; b++; }
+        if(!*b) return 1;
+    }
+    return 0;
+}
+
+static void diag_trace_ps4_open(const uint64_t* regs, int is_at)
+{
+    static uint32_t s_open_logs;
+    if(s_open_logs >= 32)
+        return;
+    uint64_t uap[2];
+    if(copy_from_kernel(uap, regs[RSI], sizeof(uap)))
+        return;
+    uint64_t uva = is_at ? uap[1] : uap[0];
+    if(!uva)
+        return;
+    char path[128];
+    size_t len = 0;
+    while(len < sizeof(path) - 1)
+    {
+        size_t page_rem = 0x1000 - (uva & 0xfff);
+        size_t chk = (sizeof(path) - 1) - len;
+        if(chk > page_rem)
+            chk = page_rem;
+        if(copy_from_user_va(path + len, uva, chk))
+            break;
+        int done = 0;
+        for(size_t i = 0; i < chk; i++)
+        {
+            if(path[len + i] == '\0')
+            {
+                len += i;
+                done = 1;
+                break;
+            }
+        }
+        if(done)
+            break;
+        len += chk;
+        uva += chk;
+    }
+    path[len] = '\0';
+    if(len && (str_contains(path, "dvdroot") || str_contains(path, "shader")
+            || str_contains(path, "fdp") || str_contains(path, "app0")))
+    {
+        s_open_logs++;
+        KLOGK(KLOGK_URGENT, "PS4 open%s: %s", is_at ? "at" : "", path);
+    }
+}
+#endif
+
 int have_error_code;
 int intno;
 
@@ -62,6 +121,13 @@ void handle_syscall(uint64_t* regs, int allow_kekcall)
         handle_ioctl_syscall(regs);
         RETURN_HANDLE_SYSCALL();
     }
+#if KSTUFF_KELF_NO_TF
+    if(IS_PS4(open) || IS_PS4(openat))
+    {
+        diag_trace_ps4_open(regs, IS_PS4(openat));
+        RETURN_HANDLE_SYSCALL();
+    }
+#endif
 #endif
 #define IS(which) (IS_FPKG(which) || IS_PS4(which))
     if(allow_kekcall && IS_FPKG(getppid))
@@ -472,11 +538,18 @@ void handle(uint64_t* regs)
     else if(!initial_from_user && !initial_from_copyio
          && intno == 3 && kpeek64(regs[RSP]) == (uint64_t)syscall_after)
     {
-        int sysno = kpeek64(kpeek64(regs[RDI]+td_frame) + iret_rax);
+        uint64_t frame = kpeek64(regs[RDI] + td_frame);
+        uint32_t sysno = (uint32_t)kpeek64(frame + iret_rax);
+        if(sysno == 0 || sysno == 198)
+            sysno = (uint32_t)kpeek64(frame + iret_rdi);
         uint64_t proc = kpeek64(regs[RDI]+td_proc);
         uint64_t proc_sysent = kpeek64(proc + (uint64_t)p_sysent);
         int is_ps4 = (proc_sysent == (uint64_t)sysentvec_ps4);
-        regs[RAX] = (uint64_t)(is_ps4 ? sysents_ps4 : sysents) + sysno * sizeof(struct sysent);
+        uint32_t sv_size = 0;
+        if(copy_u32_from_kernel(&sv_size, proc_sysent + __builtin_offsetof(struct sysentvec, sv_size))
+        || !sv_size || sysno >= sv_size)
+            sysno = 0;
+        regs[RAX] = (uint64_t)(is_ps4 ? sysents_ps4 : sysents) + (uint64_t)sysno * sizeof(struct sysent);
         regs[RIP] = kpeek64(regs[RAX] + __builtin_offsetof(struct sysent, sy_call));
         handle_syscall(regs, 1);
     }
